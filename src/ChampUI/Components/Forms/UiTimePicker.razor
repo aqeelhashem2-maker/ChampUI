@@ -34,6 +34,10 @@
     private string? _inputValue;
     private TimeOnly? _lastParameterValue;
     private bool _hasParameterValue;
+    private long _inputGeneration;
+    private long _parameterRevision;
+    private readonly Dictionary<long, TimeOnly?> _pendingValues = [];
+    private long? _reconcileAfterRender;
 
     private static string? Format(TimeOnly? value) => value?.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
 
@@ -49,16 +53,44 @@
     {
         if (StepMinutes is < 1 or > 1440) throw new ArgumentOutOfRangeException(nameof(StepMinutes), "StepMinutes must be between 1 and 1440.");
         if (Min.HasValue && Max.HasValue && Min > Max) throw new ArgumentException("Overnight time ranges are not supported.");
-        // ValueChanged may complete before the parent rerenders. Keep the optimistic
-        // display during that gap, then synchronize whenever the parent supplies a
-        // genuinely new value (including later external updates).
+        _parameterRevision++;
+
+        // Parent values are authoritative when they change, except when a still-pending
+        // older callback reports its own stale proposal after a newer input was made.
         if (!_hasParameterValue || Value != _lastParameterValue)
         {
-            _displayValue = Value;
-            _inputValue = Format(Value);
             _lastParameterValue = Value;
             _hasParameterValue = true;
+            var staleOlderProposal = _inputGeneration > 0 && _pendingValues.Any(
+                pending => pending.Key < _inputGeneration && pending.Value == Value);
+            if (!staleOlderProposal) SetDisplayedValue(Value);
         }
+
+        // A callback may finish before the parent's render is processed. Reconcile on
+        // this parameter pass so accepted values and rejections both settle to Value.
+        if (_reconcileAfterRender == _inputGeneration)
+        {
+            _reconcileAfterRender = null;
+            SetDisplayedValue(Value);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // EventCallback handlers without a component receiver may only cause this
+        // component to render. In that case, use the latest parameter snapshot here.
+        if (_reconcileAfterRender == _inputGeneration)
+        {
+            _reconcileAfterRender = null;
+            SetDisplayedValue(Value);
+            StateHasChanged();
+        }
+    }
+
+    private void SetDisplayedValue(TimeOnly? value)
+    {
+        _displayValue = value;
+        _inputValue = Format(value);
     }
 
     private async Task OnChangeAsync()
@@ -66,9 +98,7 @@
         if (Disabled || ReadOnly) return;
         if (string.IsNullOrEmpty(_inputValue))
         {
-            _displayValue = null;
-            _inputValue = null;
-            await ValueChanged.InvokeAsync(null);
+            await SubmitAsync(null);
             return;
         }
         if (!TimeOnly.TryParseExact(_inputValue, new[] { "HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
@@ -87,8 +117,49 @@
             _inputValue = Format(_displayValue);
             return;
         }
-        _displayValue = parsed;
-        _inputValue = Format(parsed);
-        await ValueChanged.InvokeAsync(parsed);
+        await SubmitAsync(parsed);
+    }
+
+    private async Task SubmitAsync(TimeOnly? value)
+    {
+        var generation = ++_inputGeneration;
+        _displayValue = value;
+        _inputValue = Format(value);
+
+        if (!ValueChanged.HasDelegate) return;
+
+        var parameterRevision = _parameterRevision;
+        _pendingValues[generation] = value;
+        try
+        {
+            await ValueChanged.InvokeAsync(value);
+        }
+        catch
+        {
+            _pendingValues.Remove(generation);
+            if (generation == _inputGeneration)
+            {
+                _reconcileAfterRender = null;
+                SetDisplayedValue(Value);
+                StateHasChanged();
+            }
+            throw;
+        }
+
+        _pendingValues.Remove(generation);
+        if (generation != _inputGeneration) return;
+
+        // If a parent parameter pass occurred during the callback, it already exposed
+        // the callback's final authoritative value. Otherwise wait for the render
+        // scheduled by EventCallback, then reconcile in OnParametersSet/OnAfterRender.
+        if (_parameterRevision != parameterRevision)
+        {
+            SetDisplayedValue(Value);
+            _reconcileAfterRender = null;
+        }
+        else
+        {
+            _reconcileAfterRender = generation;
+        }
     }
 }

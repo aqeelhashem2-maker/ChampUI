@@ -24,6 +24,7 @@
 <button type="button" data-testid="toggle-error" @onclick="ToggleError">Toggle validation error</button>
 <button type="button" data-testid="delay-next" @onclick="DelayNextCallback">Delay next callback</button>
 <button type="button" data-testid="complete-delay" @onclick="CompleteDelayedCallback">Complete delayed callback</button>
+<button type="button" data-testid="reject-next" @onclick="RejectNextCallback">Reject next value</button>
 
 <UiTimePicker Label="Unbounded time" Value="_unboundedTime" ValueChanged="OnUnboundedTimeChangedAsync" />
 <UiTimePicker Label="Read-only time" Value="_readOnlyTime" ReadOnly="true" />
@@ -38,6 +39,7 @@
     private bool _showError;
     private bool _delayNext;
     private bool _delayActive;
+    private bool _rejectNext;
     private int _rerenderCount;
     private TaskCompletionSource _releaseDelayedCallback = NewCompletionSource();
 
@@ -53,6 +55,12 @@
 
     private async Task OnTimeChangedAsync(TimeOnly? value)
     {
+        if (_rejectNext)
+        {
+            _rejectNext = false;
+            return;
+        }
+
         // Update bound state before potentially slow work. Once this callback starts,
         // the delayed continuation intentionally never writes the old value again.
         _time = value;
@@ -76,6 +84,7 @@
     private void SetAuthoritativeTime() => _time = new TimeOnly(10, 0);
     private void ToggleError() => _showError = !_showError;
     private void DelayNextCallback() => _delayNext = true;
+    private void RejectNextCallback() => _rejectNext = true;
     private void CompleteDelayedCallback() => _releaseDelayedCallback.TrySetResult();
 
     private static string Format(TimeOnly? value) => value?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "null";

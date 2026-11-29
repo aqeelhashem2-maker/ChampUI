@@ -30,6 +30,34 @@ public sealed class UiTimePickerFocusedTests
     }
 
     [Fact]
+    public async Task Rejected_selection_restores_the_authoritative_parent_value()
+    {
+        var host = new TestHost();
+        await host.RenderAsync<TimePickerBoundParent>();
+        var parent = host.GetComponent<TimePickerBoundParent>();
+        parent.RejectNextChange = true;
+
+        await host.ChangeAsync(host.Snapshot().Elements("input").Single(), "10:15");
+
+        Assert.Equal(new TimeOnly(9, 30), parent.Value);
+        Assert.Equal("09:30:00", host.Snapshot().Elements("input").Single().Attr("value"));
+    }
+
+    [Fact]
+    public async Task Rejected_clear_restores_the_authoritative_parent_value()
+    {
+        var host = new TestHost();
+        await host.RenderAsync<TimePickerBoundParent>();
+        var parent = host.GetComponent<TimePickerBoundParent>();
+        parent.RejectNextChange = true;
+
+        await host.ChangeAsync(host.Snapshot().Elements("input").Single(), "");
+
+        Assert.Equal(new TimeOnly(9, 30), parent.Value);
+        Assert.Equal("09:30:00", host.Snapshot().Elements("input").Single().Attr("value"));
+    }
+
+    [Fact]
     public async Task Midnight_is_distinct_from_an_empty_value()
     {
         var host = new TestHost();
@@ -142,6 +170,42 @@ public sealed class UiTimePickerFocusedTests
         Assert.Equal(new TimeOnly(11, 30), parent.Value);
         Assert.Equal("11:30:00", host.Snapshot().Elements("input").Single().Attr("value"));
     }
+
+    [Fact]
+    public async Task External_parent_update_during_pending_callback_is_preserved()
+    {
+        var host = new TestHost();
+        await host.RenderAsync<TimePickerBoundParent>();
+        var parent = host.GetComponent<TimePickerBoundParent>();
+        parent.DelayValue = new TimeOnly(10, 15);
+
+        var change = host.ChangeAsync(host.Snapshot().Elements("input").Single(), "10:15");
+        await parent.DelayedCallbackEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await host.Dispatcher.InvokeAsync(() => parent.SetExternally(new TimeOnly(12, 0)));
+        Assert.Equal("12:00:00", host.Snapshot().Elements("input").Single().Attr("value"));
+
+        parent.ReleaseDelayedCallback.TrySetResult();
+        await change;
+
+        Assert.Equal(new TimeOnly(12, 0), parent.Value);
+        Assert.Equal("12:00:00", host.Snapshot().Elements("input").Single().Attr("value"));
+    }
+
+    [Fact]
+    public async Task Callback_failure_restores_observed_parent_value_and_propagates_exception()
+    {
+        var host = new TestHost();
+        await host.RenderAsync<TimePickerBoundParent>();
+        var parent = host.GetComponent<TimePickerBoundParent>();
+        parent.ThrowNextChange = true;
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.ChangeAsync(host.Snapshot().Elements("input").Single(), "10:15"));
+
+        Assert.Contains("callback failed", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(new TimeOnly(9, 30), parent.Value);
+        Assert.Equal("09:30:00", host.Snapshot().Elements("input").Single().Attr("value"));
+    }
 }
 
 internal sealed class TimePickerBoundParent : ComponentBase
@@ -153,6 +217,8 @@ internal sealed class TimePickerBoundParent : ComponentBase
     public TimeOnly? DelayValue { get; set; }
     public TaskCompletionSource DelayedCallbackEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource ReleaseDelayedCallback { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public bool RejectNextChange { get; set; }
+    public bool ThrowNextChange { get; set; }
 
     public void Configure(TimeOnly? minimum = null, TimeOnly? maximum = null, int? stepMinutes = null)
     {
@@ -181,6 +247,16 @@ internal sealed class TimePickerBoundParent : ComponentBase
 
     private async Task OnValueChangedAsync(TimeOnly? value)
     {
+        if (ThrowNextChange)
+        {
+            ThrowNextChange = false;
+            throw new InvalidOperationException("callback failed");
+        }
+        if (RejectNextChange)
+        {
+            RejectNextChange = false;
+            return;
+        }
         // A well-behaved async consumer commits the latest selection before slow work.
         Value = value;
         if (DelayValue.HasValue && value == DelayValue)

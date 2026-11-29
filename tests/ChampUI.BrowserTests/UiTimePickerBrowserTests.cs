@@ -56,6 +56,22 @@ public sealed class UiTimePickerBrowserTests
     });
 
     [Fact]
+    public Task Rejected_selection_restores_parent_value_after_callback_completes() => RunAsync("rejected-selection", async session =>
+    {
+        var page = session.Page;
+        var input = page.GetByLabel("Appointment time");
+        await Expect(page.GetByTestId("interactive-ready")).ToHaveTextAsync("ready");
+        await Expect(input).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^09:30(?::00)?$"));
+        await Expect(page.GetByTestId("bound-time")).ToHaveTextAsync("09:30:00");
+
+        await page.GetByTestId("reject-next").ClickAsync();
+        await input.FillAsync("10:15");
+
+        await Expect(input).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("^09:30(?::00)?$"));
+        await Expect(page.GetByTestId("bound-time")).ToHaveTextAsync("09:30:00");
+    });
+
+    [Fact]
     public Task Delayed_callback_completion_does_not_restore_an_obsolete_value() => RunAsync("async-race", async session =>
     {
         var page = session.Page;

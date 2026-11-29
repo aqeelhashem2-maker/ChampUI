@@ -75,8 +75,7 @@ def verify_api() -> None:
 
     assert "included in the published ChampUI 0.3.3 NuGet package" in reference
     assert "**not**" in reference
-    assert "ValueChanged.InvokeAsync(null)" in source
-    assert "ValueChanged.InvokeAsync(parsed)" in source
+    assert "ValueChanged.InvokeAsync(value)" in source
     assert "StepMinutes is < 1 or > 1440" in source
     assert "Min > Max" in source
     assert "@bind-Value=\"appointmentTime\"" in reference
@@ -107,8 +106,8 @@ def main() -> None:
         raise AssertionError(f"Focused test TRX was not produced: {result_file}")
     counters = ET.parse(result_file).find(".//{*}Counters")
     totals = {key: int(value) for key, value in counters.attrib.items()}
-    if totals.get("passed") != 8 or totals.get("failed") != 0 or totals.get("notExecuted") != 0:
-        raise AssertionError(f"Expected exactly 8 passing focused tests: {totals}")
+    if totals.get("passed") != 12 or totals.get("failed") != 0 or totals.get("notExecuted") != 0:
+        raise AssertionError(f"Expected exactly 12 passing focused tests: {totals}")
     print(f"PASS: focused unit tests {totals}; evidence: {evidence}")
 
 

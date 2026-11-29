@@ -12,7 +12,7 @@
     </UiCard>
     <UiCard Title="Preferences" BodyClass="showcase-card-body">
         <UiFormField Label="Schedule"><UiDatePicker Label="Due date" @bind-Value="_due" /></UiFormField>
-        <UiFormField Label="Time"><UiTimePicker Label="Time" Min="@(new TimeOnly(9, 0))" Max="@(new TimeOnly(17, 0))" StepMinutes="15" @bind-Value="_time" /></UiFormField>
+        <UiTimePicker Label="Time" Min="@(new TimeOnly(9, 0))" Max="@(new TimeOnly(17, 0))" StepMinutes="15" @bind-Value="_time" />
         <UiTimePicker Label="Read only example" Value="_time" ReadOnly="true" />
         <UiCheckbox Label="Include in reports" @bind-Checked="_included" />
         <UiSwitch Label="Notify on changes" @bind-Checked="_notifications" />
