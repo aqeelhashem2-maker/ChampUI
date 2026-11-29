@@ -7,7 +7,8 @@ const disabled = process.env.CHAMPUI_P2_CASE === 'missing';
 
 test(disabled ? 'Missing logo falls back and disabled guide denies direct and interactive navigation' :
     'External logo path falls back without requesting external assets', async () => {
-    const browser = await chromium.launch();
+    const executablePath = process.env.CHAMPUI_CHROMIUM_EXECUTABLE;
+    const browser = await chromium.launch(executablePath ? { executablePath } : {});
     try {
         const page = await browser.newPage();
         const external = [];

@@ -1,0 +1,83 @@
+@page "/time-picker-acceptance"
+@using System.Globalization
+
+<PageTitle>UiTimePicker acceptance</PageTitle>
+<h1>UiTimePicker acceptance fixture</h1>
+<p data-testid="interactive-ready">@(_interactiveReady ? "ready" : "connecting")</p>
+
+<p>Bound value: <output data-testid="bound-time">@Format(_time)</output></p>
+<p>Unbounded value: <output data-testid="unbounded-time">@Format(_unboundedTime)</output></p>
+<p>Unrelated rerenders: <output data-testid="rerender-count">@_rerenderCount</output></p>
+<p>Delayed callback active: <output data-testid="delay-active">@(_delayActive ? "true" : "false")</output></p>
+
+<button id="focus-before-time" type="button">Before time control</button>
+<UiTimePicker Label="Appointment time"
+              Min="@(new TimeOnly(9, 0))"
+              Max="@(new TimeOnly(10, 30))"
+              StepMinutes="15"
+              Error="@(_showError ? "Choose a valid appointment time." : null)"
+              Value="_time"
+              ValueChanged="OnTimeChangedAsync" />
+
+<button type="button" data-testid="trigger-rerender" @onclick="TriggerUnrelatedRerender">Trigger unrelated rerender</button>
+<button type="button" data-testid="set-authoritative-time" @onclick="SetAuthoritativeTime">Set authoritative time</button>
+<button type="button" data-testid="toggle-error" @onclick="ToggleError">Toggle validation error</button>
+<button type="button" data-testid="delay-next" @onclick="DelayNextCallback">Delay next callback</button>
+<button type="button" data-testid="complete-delay" @onclick="CompleteDelayedCallback">Complete delayed callback</button>
+
+<UiTimePicker Label="Unbounded time" Value="_unboundedTime" ValueChanged="OnUnboundedTimeChangedAsync" />
+<UiTimePicker Label="Read-only time" Value="_readOnlyTime" ReadOnly="true" />
+<UiTimePicker Label="Disabled time" Value="_disabledTime" Disabled="true" />
+
+@code {
+    private TimeOnly? _time = new(9, 30);
+    private TimeOnly? _unboundedTime;
+    private readonly TimeOnly? _readOnlyTime = new(12, 0);
+    private readonly TimeOnly? _disabledTime = new(13, 0);
+    private bool _interactiveReady;
+    private bool _showError;
+    private bool _delayNext;
+    private bool _delayActive;
+    private int _rerenderCount;
+    private TaskCompletionSource _releaseDelayedCallback = NewCompletionSource();
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _interactiveReady = true;
+            StateHasChanged();
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task OnTimeChangedAsync(TimeOnly? value)
+    {
+        // Update bound state before potentially slow work. Once this callback starts,
+        // the delayed continuation intentionally never writes the old value again.
+        _time = value;
+        if (!_delayNext) return;
+
+        _delayNext = false;
+        _delayActive = true;
+        _releaseDelayedCallback = NewCompletionSource();
+        StateHasChanged();
+        await _releaseDelayedCallback.Task;
+        _delayActive = false;
+    }
+
+    private Task OnUnboundedTimeChangedAsync(TimeOnly? value)
+    {
+        _unboundedTime = value;
+        return Task.CompletedTask;
+    }
+
+    private void TriggerUnrelatedRerender() => _rerenderCount++;
+    private void SetAuthoritativeTime() => _time = new TimeOnly(10, 0);
+    private void ToggleError() => _showError = !_showError;
+    private void DelayNextCallback() => _delayNext = true;
+    private void CompleteDelayedCallback() => _releaseDelayedCallback.TrySetResult();
+
+    private static string Format(TimeOnly? value) => value?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "null";
+    private static TaskCompletionSource NewCompletionSource() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+}

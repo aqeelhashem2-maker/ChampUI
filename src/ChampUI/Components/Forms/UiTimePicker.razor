@@ -1,0 +1,94 @@
+@using System.Globalization
+
+<div class="ui-field @Class">
+    @if (!string.IsNullOrEmpty(Label)) { <label class="ui-field__label" for="@_id">@Label</label> }
+    <div class="ui-input @(string.IsNullOrEmpty(Error) ? null : "ui-input--invalid") @(Disabled ? "ui-input--disabled" : null) @(Small ? "ui-input--sm" : null)">
+        <input id="@_id" type="@_inputType" @bind-value="_inputValue" @bind-value:event="onchange" @bind-value:after="OnChangeAsync"
+               min="@Format(Min)" max="@Format(Max)" step="@(StepMinutes * 60)"
+               disabled="@Disabled" readonly="@ReadOnly" aria-label="@(string.IsNullOrEmpty(Label) ? AccessibleLabel : null)"
+               aria-invalid="@(string.IsNullOrEmpty(Error) ? null : "true")" aria-describedby="@DescribedBy" />
+    </div>
+    @if (!string.IsNullOrEmpty(Error)) { <span class="ui-field__error" id="@(_id + "-msg")" role="alert">@Error</span> }
+    else if (!string.IsNullOrEmpty(HelpText)) { <span class="ui-field__help" id="@(_id + "-msg")">@HelpText</span> }
+</div>
+
+@code {
+    private readonly string _id = "tp-" + Guid.NewGuid().ToString("N")[..8];
+    [Parameter] public TimeOnly? Value { get; set; }
+    [Parameter] public EventCallback<TimeOnly?> ValueChanged { get; set; }
+    [Parameter] public TimeOnly? Min { get; set; }
+    [Parameter] public TimeOnly? Max { get; set; }
+    [Parameter] public int StepMinutes { get; set; } = 1;
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? HelpText { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool Small { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? AccessibleLabel { get; set; }
+
+    private string? DescribedBy => string.IsNullOrEmpty(Error) && string.IsNullOrEmpty(HelpText) ? null : _id + "-msg";
+    private TimeOnly? _displayValue;
+    private readonly string _inputType = "time";
+    private string? _inputValue;
+    private TimeOnly? _lastParameterValue;
+    private bool _hasParameterValue;
+
+    private static string? Format(TimeOnly? value) => value?.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+
+    protected override void OnInitialized()
+    {
+        _displayValue = Value;
+        _inputValue = Format(Value);
+        _lastParameterValue = Value;
+        _hasParameterValue = true;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (StepMinutes is < 1 or > 1440) throw new ArgumentOutOfRangeException(nameof(StepMinutes), "StepMinutes must be between 1 and 1440.");
+        if (Min.HasValue && Max.HasValue && Min > Max) throw new ArgumentException("Overnight time ranges are not supported.");
+        // ValueChanged may complete before the parent rerenders. Keep the optimistic
+        // display during that gap, then synchronize whenever the parent supplies a
+        // genuinely new value (including later external updates).
+        if (!_hasParameterValue || Value != _lastParameterValue)
+        {
+            _displayValue = Value;
+            _inputValue = Format(Value);
+            _lastParameterValue = Value;
+            _hasParameterValue = true;
+        }
+    }
+
+    private async Task OnChangeAsync()
+    {
+        if (Disabled || ReadOnly) return;
+        if (string.IsNullOrEmpty(_inputValue))
+        {
+            _displayValue = null;
+            _inputValue = null;
+            await ValueChanged.InvokeAsync(null);
+            return;
+        }
+        if (!TimeOnly.TryParseExact(_inputValue, new[] { "HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            _inputValue = Format(_displayValue);
+            return;
+        }
+        if ((Min.HasValue && parsed < Min.Value) || (Max.HasValue && parsed > Max.Value))
+        {
+            _inputValue = Format(_displayValue);
+            return;
+        }
+        var baseTicks = Min?.Ticks ?? 0;
+        if ((parsed.Ticks - baseTicks) % TimeSpan.FromMinutes(StepMinutes).Ticks != 0)
+        {
+            _inputValue = Format(_displayValue);
+            return;
+        }
+        _displayValue = parsed;
+        _inputValue = Format(parsed);
+        await ValueChanged.InvokeAsync(parsed);
+    }
+}

@@ -15,6 +15,8 @@ On Linux, use `npx playwright install --with-deps chromium` to install browser d
 
 The gate uses fresh template and NuGet caches. It validates package provenance, generated names, signed public package contents, the browser scenarios, and the CSV and XLSX record identities. Logs, screenshots, downloads, and Playwright traces are written to `.local/champui-templates/verification` by default. Pass a directory as the first argument to choose a different location.
 
+By default, Playwright uses its pinned Chromium build. On hosts where that browser cannot be installed, `CHAMPUI_CHROMIUM_EXECUTABLE` may point to an already installed Chrome/Chromium executable. The same browser is used for all Starter browser scenarios; the Playwright package remains pinned by `package-lock.json`.
+
 The focus audit fixture and custom logo are copied only into temporary generated projects. They are not included in the template. The gate also starts the published app with an alternate identity and Arabic/dark defaults, and checks the same values before and after hydration. See [Focus audit](FOCUS-AUDIT.md) for the selectors, retained indicators and separate library proposal.
 
 For an isolated P2 package and evidence directory, run `tests/ChampUI.TemplateTests/verify.sh .local/champui-templates/v0.1.3/evidence` with a new output directory. In both generated projects, the gate compiles the Getting Started page, sidebar and REST client examples from the guide. The REST registration stays in a test fixture and makes no API requests. The browser gate also checks the default and customized favicon, missing and rejected logo paths, and direct and interactive attempts to open a disabled guide.
