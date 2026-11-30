@@ -12,6 +12,8 @@
     </UiCard>
     <UiCard Title="Preferences" BodyClass="showcase-card-body">
         <UiFormField Label="Schedule"><UiDatePicker Label="Due date" @bind-Value="_due" /></UiFormField>
+        <UiTimePicker Label="Time" Min="@(new TimeOnly(9, 0))" Max="@(new TimeOnly(17, 0))" StepMinutes="15" @bind-Value="_time" />
+        <UiTimePicker Label="Read only example" Value="_time" ReadOnly="true" />
         <UiCheckbox Label="Include in reports" @bind-Checked="_included" />
         <UiSwitch Label="Notify on changes" @bind-Checked="_notifications" />
         <p>@_name · @_workspace · @_hours hours</p>
@@ -26,6 +28,7 @@
     private double? _hours = 12;
     private string _workspace = "Studio";
     private DateOnly? _due = new DateOnly(2027, 1, 15);
+    private TimeOnly? _time = new(9, 30);
     private bool _included = true;
     private bool _notifications;
 }

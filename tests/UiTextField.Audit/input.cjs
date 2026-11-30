@@ -6,7 +6,8 @@ const [origin] = process.argv.slice(2);
 const selectAll = process.platform === 'darwin' ? 'Meta+a' : 'Control+a';
 
 async function run(route, latency, verify) {
-    const browser = await chromium.launch();
+    const executablePath = process.env.CHAMPUI_CHROMIUM_EXECUTABLE;
+    const browser = await chromium.launch(executablePath ? { executablePath } : {});
     try {
         const page = await browser.newPage();
         const errors = [];

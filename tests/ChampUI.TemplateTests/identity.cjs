@@ -5,7 +5,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 test('published project applies customized identity before and after Blazor hydration', async () => {
     const [url, evidence] = process.argv.slice(2);
-    const browser = await chromium.launch();
+    const executablePath = process.env.CHAMPUI_CHROMIUM_EXECUTABLE;
+    const browser = await chromium.launch(executablePath ? { executablePath } : {});
     try {
         for (const javaScriptEnabled of [false, true]) {
             const page = await browser.newPage({ javaScriptEnabled });

@@ -5,7 +5,10 @@ const assert = require('node:assert/strict');
 
 const [origin, ...scenarios] = process.argv.slice(2);
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => {
+  const executablePath = process.env.CHAMPUI_CHROMIUM_EXECUTABLE;
+  browser = await chromium.launch(executablePath ? { executablePath } : {});
+});
 after(async () => { await browser?.close(); });
 
 for (const scenario of scenarios) {

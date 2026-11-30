@@ -6,7 +6,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const [origin, evidence] = process.argv.slice(2);
 let browser;
 
-before(async () => { browser = await chromium.launch(); });
+before(async () => {
+    const executablePath = process.env.CHAMPUI_CHROMIUM_EXECUTABLE;
+    browser = await chromium.launch(executablePath ? { executablePath } : {});
+});
 after(async () => { await browser?.close(); });
 
 async function run(name, viewport, check) {
